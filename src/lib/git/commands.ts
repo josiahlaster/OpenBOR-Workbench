@@ -111,3 +111,15 @@ export function helpLines(): readonly string[] {
 export function shortSha(sha: string): string {
   return sha.slice(0, 8);
 }
+
+/**
+ * Reject if `work` does not settle within `ms`. isomorphic-git's clone has no abort
+ * signal, so a stalled transfer would otherwise leave the terminal waiting forever.
+ */
+export function withTimeout<T>(work: Promise<T>, ms: number, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), ms);
+  });
+  return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
+}

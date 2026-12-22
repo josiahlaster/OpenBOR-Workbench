@@ -4,20 +4,11 @@ import { setFrameAttack, setFrameProperty } from '../core/editor';
 import type { AttackBox, ModelAnimation, ModelFrame } from '../core/types';
 import { loadKeyedSprite, resolveAssetUrl, useProjectAssets } from '../lib/assets';
 import { basename, classNames } from '../lib/format';
+import { ANCHOR_X, ANCHOR_Y, CANVAS_H, CANVAS_W, hitTestFrame, layoutFrame, type Box, type Target } from '../lib/spriteGeometry';
 import { IconButton } from './ui';
 import './sprite.css';
 
-const CANVAS_W = 720;
-const CANVAS_H = 360;
-/** Screen position of the frame's anchor (the offset point), which sits on the ground line. */
-const ANCHOR_X = CANVAS_W / 2;
-const ANCHOR_Y = Math.round(CANVAS_H * 0.8);
-const GRAB_PX = 9;
 const ZOOMS = [1, 2, 3, 4];
-
-/** x, y, width, height in sprite or anchor pixels. */
-type Box = [number, number, number, number];
-type Target = 'body' | 'attack' | 'offset';
 
 interface Draft {
   body?: Box;
@@ -31,25 +22,6 @@ interface Drag {
   startX: number;
   startY: number;
   base: number[];
-}
-
-interface Rect {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
-function toRect(box: Box, zoom: number, originX: number, originY: number): Rect {
-  return { x: originX + box[0] * zoom, y: originY + box[1] * zoom, w: box[2] * zoom, h: box[3] * zoom };
-}
-
-function insideRect(rect: Rect, px: number, py: number): boolean {
-  return px >= rect.x && px <= rect.x + rect.w && py >= rect.y && py <= rect.y + rect.h;
-}
-
-function nearCorner(rect: Rect, px: number, py: number): boolean {
-  return Math.abs(px - (rect.x + rect.w)) <= GRAB_PX && Math.abs(py - (rect.y + rect.h)) <= GRAB_PX;
 }
 
 export function FrameThumb({
@@ -166,10 +138,8 @@ export function SpritePreview({
     (frame.attack ? [frame.attack.x, frame.attack.y, frame.attack.width, frame.attack.height] : null);
   const offset: [number, number] = draft.offset ?? [frame.offset?.[0] ?? 0, frame.offset?.[1] ?? 0];
 
-  const spriteX = ANCHOR_X - offset[0] * zoom;
-  const spriteY = ANCHOR_Y - offset[1] * zoom;
-  const bodyRect = body ? toRect(body, zoom, spriteX, spriteY) : null;
-  const attackRect = attack ? toRect(attack, zoom, ANCHOR_X, ANCHOR_Y) : null;
+  const layout = layoutFrame(body, attack, offset, zoom);
+  const { spriteX, spriteY, bodyRect, attackRect } = layout;
 
   const message = !frame.image
     ? 'This frame has no sprite (frame none).'
@@ -253,17 +223,6 @@ export function SpritePreview({
     };
   };
 
-  const hitTest = (px: number, py: number): { target: Target; resize: boolean } | null => {
-    if (attackRect && nearCorner(attackRect, px, py)) return { target: 'attack', resize: true };
-    if (bodyRect && nearCorner(bodyRect, px, py)) return { target: 'body', resize: true };
-    if (attackRect && insideRect(attackRect, px, py)) return { target: 'attack', resize: false };
-    if (bodyRect && insideRect(bodyRect, px, py)) return { target: 'body', resize: false };
-    if (Math.abs(px - ANCHOR_X) <= GRAB_PX && Math.abs(py - ANCHOR_Y) <= GRAB_PX) {
-      return { target: 'offset', resize: false };
-    }
-    return null;
-  };
-
   const commitBody = (box: Box) => {
     const z = frame.bbox?.[4];
     const values = [box[0], box[1], box[2], box[3], ...(z !== undefined ? [z] : [])].map(String);
@@ -288,7 +247,7 @@ export function SpritePreview({
 
   const onPointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
     const point = pointerPosition(event);
-    const hit = hitTest(point.x, point.y);
+    const hit = hitTestFrame(layout, point.x, point.y);
     setSelected(hit ? hit.target : selected);
     if (!hit) return;
     event.currentTarget.setPointerCapture(event.pointerId);

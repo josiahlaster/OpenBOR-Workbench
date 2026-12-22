@@ -143,9 +143,6 @@ export function Layout({ children }: { children: ReactNode }) {
           <WorkbenchMark size={38} className="brand-mark" style={{ overflow: 'hidden' }} />
           <span>
             <span className="brand-name">OpenBOR Workbench</span>
-            <span className="brand-sub" style={{ display: 'block' }}>
-              just the bizzz
-            </span>
           </span>
         </a>
 

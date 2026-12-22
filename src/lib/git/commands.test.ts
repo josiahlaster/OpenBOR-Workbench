@@ -1,5 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { parseCommandLine, repoNameFromUrl, shortSha } from './commands';
+import { parseCommandLine, repoNameFromUrl, shortSha, withTimeout } from './commands';
+
+describe('withTimeout', () => {
+  it('resolves with the work result when it settles in time', async () => {
+    await expect(withTimeout(Promise.resolve(42), 1000, 'late')).resolves.toBe(42);
+  });
+
+  it('rejects with the given message when the work stalls', async () => {
+    const stalled = new Promise<never>(() => {});
+    await expect(withTimeout(stalled, 10, 'clone timed out')).rejects.toThrow('clone timed out');
+  });
+
+  it('propagates the work error when it fails before the timeout', async () => {
+    const failing = Promise.reject(new Error('network down'));
+    await expect(withTimeout(failing, 1000, 'late')).rejects.toThrow('network down');
+  });
+});
 
 describe('parseCommandLine', () => {
   it('splits simple commands on whitespace', () => {

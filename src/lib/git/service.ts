@@ -19,7 +19,7 @@ import {
   updateIndex,
 } from 'isomorphic-git';
 import { getStoredToken, onAuthCallback } from './auth';
-import { helpLines, parseCommandLine, repoNameFromUrl, shortSha } from './commands';
+import { helpLines, parseCommandLine, repoNameFromUrl, shortSha, withTimeout } from './commands';
 import type { FileInput } from '../../core/importer';
 
 /** Public CORS proxy. Git hosts do not send CORS headers on their git endpoints. */
@@ -30,6 +30,8 @@ const FS_NAME = 'openbor-stats-git';
 const CURRENT_REPO_KEY = 'openbor-stats-git-repo';
 const MAX_STATUS_LINES = 40;
 const LOG_DEPTH = 25;
+/** Upper bound for a clone, so a stalled transfer fails with a message instead of hanging. */
+const CLONE_TIMEOUT_MS = 120_000;
 
 let fsInstance: LightningFS | null = null;
 
@@ -224,16 +226,20 @@ async function cmdClone(args: string[]): Promise<string[]> {
   const dir = repoDir(name);
   try {
     // Shallow, single-branch clone: full history of large repos can exhaust browser memory.
-    await clone({
-      fs: fileSystem(),
-      http,
-      dir,
-      url,
-      corsProxy: CORS_PROXY,
-      onAuth: onAuthCallback(),
-      depth: 1,
-      singleBranch: true,
-    });
+    await withTimeout(
+      clone({
+        fs: fileSystem(),
+        http,
+        dir,
+        url,
+        corsProxy: CORS_PROXY,
+        onAuth: onAuthCallback(),
+        depth: 1,
+        singleBranch: true,
+      }),
+      CLONE_TIMEOUT_MS,
+      `clone timed out after ${CLONE_TIMEOUT_MS / 1000}s. The network or the CORS proxy may be stalled; retry, or check free disk space.`,
+    );
     await flushFilesystem();
     setCurrentRepo(name);
     const branchName = await checkedBranch(dir);
