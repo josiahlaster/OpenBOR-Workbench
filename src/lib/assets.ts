@@ -14,7 +14,9 @@ export function loadProjectAssetUrls(projectId: string): Promise<AssetUrlIndex> 
     pending = storage.listAssets(projectId).then((records) => {
       const index: AssetUrlIndex = new Map();
       for (const record of records) {
-        index.set(normalizeAssetPath(record.path), URL.createObjectURL(record.blob));
+        if (/\.(png|gif|jpe?g|bmp|pcx|webp)$/i.test(record.path)) {
+          index.set(normalizeAssetPath(record.path), URL.createObjectURL(record.blob));
+        }
       }
       return index;
     });

@@ -82,3 +82,43 @@ describe('path helpers', () => {
     expect(safeFileName('data/chars/bad:name?.txt')).toBe('bad_name_.txt');
   });
 });
+
+describe('large game imports', () => {
+  it('accepts exactly 4 GiB and rejects a larger selection atomically', () => {
+    const model = file('knight.txt', knightRaw);
+    const asset = { name: 'movie.webm', size: 2 ** 32 - model.size };
+    expect(importFiles([model, asset]).entities).toHaveLength(1);
+    const result = importFiles([model, asset, {name: 'extra.gif', size: 1}]);
+    expect(result.entities).toHaveLength(0);
+    expect(result.errors[0].message).toContain('4 GB');
+  });
+  it('retains game files past the old cutoff, including supporting text', () => {
+    const sprites = Array.from({length: 38618}, (_, i) => ({ name: i + '.gif', size: 1 }));
+    const blob = new Blob(['test']);
+    const result = importFiles([...sprites,
+      file('MODELS.TXT', modelsRaw, 'build/Data/MODELS.TXT'),
+      file('video.txt', 'colourdepth 32bit\nvideo 1', 'build/Data/video.txt'),
+      {name: 'intro.webm', size: 4, blob}, {name: 'pal.act', size: 4, blob},
+      file('knight.txt', knightRaw, 'build/Data/CHARS/Knight.txt')]);
+    expect(result.errors).toEqual([]);
+    expect(result.assetPaths).toHaveLength(38623);
+    expect(result.assetBlobs.map(a => a.path)).toEqual(['build/Data/video.txt', 'intro.webm', 'pal.act']);
+    expect(result.modelsFile).toBe(modelsRaw);
+    expect(result.entities).toHaveLength(1);
+  });
+});
+
+it('keeps root configuration, nested manifests and custom resources as game data', () => {
+  const inputs = [
+    file('VIDEO.TXT', 'colourdepth 32bit\nvideo 1', 'build/Data/VIDEO.TXT'),
+    file('Menu.txt', 'name title', 'build/Data/Menu.txt'),
+    file('models.txt', 'custom', 'build/Data/scripts/models.txt'),
+    {name: 'run.xyz', path: 'build/Data/tools/run.xyz', blob: new Blob(['custom']), size: 6},
+    {name: 'lookup', path: 'build/Data/tools/lookup', blob: new Blob(['raw']), size: 3},
+  ];
+  const result = importFiles(inputs);
+  expect(result.errors).toEqual([]);
+  expect(result.modelsFile).toBeNull();
+  expect(result.entities).toEqual([]);
+  expect(result.assetBlobs.map(asset => asset.path)).toEqual(inputs.map(input => input.path));
+});

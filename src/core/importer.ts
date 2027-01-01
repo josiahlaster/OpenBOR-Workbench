@@ -3,9 +3,9 @@ import { buildSummary } from './summary';
 import type { ProjectEntity } from './types';
 
 export const MAX_TEXT_FILE_BYTES = 2 * 1024 * 1024;
-export const MAX_TOTAL_IMPORT_BYTES = 1024 * 1024 * 1024;
-export const MAX_IMPORT_FILES = 20000;
-export const MAX_ASSET_PATHS = 20000;
+export const MAX_TOTAL_IMPORT_BYTES = 4 * 1024 * 1024 * 1024;
+export const MAX_IMPORT_FILES = 100_000;
+export const MAX_ASSET_PATHS = 100_000;
 
 export interface FileInput {
   name: string;
@@ -39,12 +39,12 @@ export interface ImportResult {
 }
 
 const ASSET_EXTENSIONS = new Set([
+  'webm', 'act', 'pal', 'pcx', 'mp4', 'dat',
   'png',
   'gif',
   'jpg',
   'jpeg',
   'bmp',
-  'pcx',
   'wav',
   'ogg',
   'mp3',
@@ -93,6 +93,13 @@ export function isLevelFile(text: string): boolean {
   return isLevelModel(parseModel(text));
 }
 
+function limitError(files: { size: number }[]): string | null {
+  if (files.length > MAX_IMPORT_FILES) return 'Select at most 100,000 files per import.';
+  if (files.reduce((sum, file) => sum + file.size, 0) > MAX_TOTAL_IMPORT_BYTES)
+    return 'Selection exceeds 4 GB. Select the game Data folder or import smaller groups.';
+  return null;
+}
+
 export function importFiles(files: FileInput[], now = Date.now()): ImportResult {
   const result: ImportResult = {
     entities: [],
@@ -104,27 +111,23 @@ export function importFiles(files: FileInput[], now = Date.now()): ImportResult 
     warnings: [],
     skipped: 0,
   };
-  let total = 0;
-  let textCount = 0;
+  const error = limitError(files);
+  if (error) {
+    result.errors.push({ fileName: '', severity: 'error', message: error });
+    result.skipped = files.length;
+    return result;
+  }
   const seenPaths = new Set<string>();
   const assetPaths = new Set<string>();
 
-  for (const file of files.slice(0, MAX_IMPORT_FILES)) {
+  for (const file of files) {
     const virtualPath = normalizeVirtualPath(file.path || file.name);
-    total += file.size;
-    if (total > MAX_TOTAL_IMPORT_BYTES) {
-      result.errors.push({
-        fileName: file.name,
-        severity: 'error',
-        message: `Import stopped because the selection exceeds the ${Math.round(MAX_TOTAL_IMPORT_BYTES / 1024 / 1024)} MB total limit.`,
-      });
-      result.skipped += 1;
-      break;
-    }
-
     const lower = file.name.toLowerCase();
     const extension = lower.includes('.') ? lower.split('.').pop() ?? '' : '';
-    if (isManifestFile(file)) {
+    const inData = /(^|\/)data\//i.test(virtualPath);
+    const rootConfig = /^(video|videopc|menu|lifebar|script|controls|system|language)\.txt$/i.test(lower)
+      && (!inData || /(^|\/)data\/[^/]+$/i.test(virtualPath));
+    if (isManifestFile(file) && (!inData || /(^|\/)data\/models\.txt$/i.test(virtualPath))) {
       if (typeof file.text !== 'string') {
         result.errors.push({
           fileName: file.name,
@@ -139,10 +142,26 @@ export function importFiles(files: FileInput[], now = Date.now()): ImportResult 
       continue;
     }
     if (extension !== 'txt') {
-      if (ASSET_EXTENSIONS.has(extension) || extension === '') assetPaths.add(virtualPath);
-      if (file.blob && ASSET_EXTENSIONS.has(extension)) {
+      // Preserve custom binary formats and extensionless game resources verbatim.
+      if (['thumbs.db', '.ds_store', 'desktop.ini'].includes(lower)) continue;
+      if (!inData && virtualPath.includes('/') && !ASSET_EXTENSIONS.has(extension)) continue;
+      assetPaths.add(virtualPath);
+      if (file.blob) {
         result.assetBlobs.push({ path: virtualPath, blob: file.blob });
       }
+      continue;
+    }
+    // Configuration, scene and helper text must survive even when it isn't editable.
+    const keepText = () => {
+      assetPaths.add(virtualPath);
+      result.assetBlobs.push({path: virtualPath, blob: file.blob ?? new Blob([file.text ?? ''])});
+    };
+    if ((rootConfig || (inData && isManifestFile(file))) && (file.blob || file.text !== undefined)) {
+      keepText();
+      continue;
+    }
+    if (file.size > MAX_TEXT_FILE_BYTES && file.blob) {
+      keepText();
       continue;
     }
     if (file.size > MAX_TEXT_FILE_BYTES) {
@@ -162,12 +181,12 @@ export function importFiles(files: FileInput[], now = Date.now()): ImportResult 
       });
       continue;
     }
-    textCount += 1;
     const text = file.text.replace(/^\uFEFF/, '');
     let parsed: ReturnType<typeof parseModel>;
     try {
       parsed = parseModel(text);
     } catch (error) {
+      keepText();
       result.errors.push({
         fileName: file.name,
         severity: 'error',
@@ -178,6 +197,8 @@ export function importFiles(files: FileInput[], now = Date.now()): ImportResult 
     }
     const level = isLevelModel(parsed);
     if (!level && !parsed.name && parsed.animations.length === 0) {
+      keepText();
+      if (/(^|\/)data\//i.test(virtualPath) && !/\/chars\//i.test(virtualPath)) continue;
       result.errors.push({
         fileName: file.name,
         severity: 'error',
@@ -221,26 +242,14 @@ export function importFiles(files: FileInput[], now = Date.now()): ImportResult 
     });
   }
 
-  if (files.length > MAX_IMPORT_FILES) {
-    result.warnings.push({
-      fileName: '',
-      severity: 'warning',
-      message: `Only the first ${MAX_IMPORT_FILES} files were considered.`,
-    });
-  }
-  if (result.entities.length === 0 && result.errors.length === 0 && textCount > 0) {
-    result.errors.push({
-      fileName: '',
-      severity: 'error',
-      message: 'No model files were imported.',
-    });
-  }
   result.assetPaths = [...assetPaths].slice(0, MAX_ASSET_PATHS);
   return result;
 }
 
 export async function readFilesFromList(fileList: FileList | File[]): Promise<FileInput[]> {
   const files = Array.from(fileList);
+  const error = limitError(files);
+  if (error) throw new Error(error);
   const result: FileInput[] = [];
   for (const file of files) {
     const extension = file.name.toLowerCase().split('.').pop() ?? '';
@@ -251,13 +260,10 @@ export async function readFilesFromList(fileList: FileList | File[]): Promise<Fi
         (file as File & { webkitRelativePath?: string }).webkitRelativePath ||
         normalizeVirtualPath(file.name),
       size: file.size,
-      text: isText ? await file.text() : undefined,
-      blob: isText ? undefined : file,
+      text: isText && file.size <= MAX_TEXT_FILE_BYTES ? await file.text() : undefined,
+      blob: file,
     });
   }
   return result;
 }
 
-export function acceptedFileTypes(): string {
-  return '.txt,.png,.gif,.jpg,.jpeg,.bmp,.wav,.ogg,.mp3,.mod,.it,.xm,.s3m,.c,.h,.js,.bor';
-}

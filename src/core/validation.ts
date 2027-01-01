@@ -11,7 +11,19 @@ import type {
 
 export interface ValidationContext {
   assetPaths?: string[];
+  assetIndex?: Set<string>;
   modelNames?: string[];
+}
+
+function indexAssets(paths: string[]) {
+  const index = new Set<string>();
+  for (const path of paths) {
+    const key = normalizeAssetPath(path);
+    index.add(key);
+    const start = key.indexOf('/data/');
+    if (start >= 0) index.add(key.slice(start + 1));
+  }
+  return index;
 }
 
 const KNOWN_SET = new Set(KNOWN_MODEL_COMMANDS.map((command) => command.toLowerCase()));
@@ -442,8 +454,8 @@ export function validateModel(model: ParsedModel, context: ValidationContext = {
     }
   }
 
-  if (context.assetPaths && context.assetPaths.length > 0) {
-    const assets = new Set(context.assetPaths.map(normalizeAssetPath));
+  const assets = context.assetIndex ?? (context.assetPaths && indexAssets(context.assetPaths));
+  if (assets?.size) {
     for (const animation of model.animations) {
       for (const frame of animation.frames) {
         if (!frame.image) continue;
@@ -519,12 +531,12 @@ export function validateProject(project: Project): ProjectValidation {
   // Only check asset references when the project actually includes non-text assets.
   // A folder of .txt files is not enough to conclude that images are missing.
   const hasRealAssets = project.assetPaths.some((path) => !/\.txt$/i.test(path));
-  const assets = hasRealAssets ? project.assetPaths : undefined;
+  const assets = hasRealAssets ? indexAssets(project.assetPaths) : undefined;
   for (const entity of project.entities) {
     try {
       const model = parseModel(entity.raw);
       perEntity[entity.id] = validateModel(model, {
-        assetPaths: assets,
+        assetIndex: assets,
         modelNames: allNames,
       });
     } catch (error) {

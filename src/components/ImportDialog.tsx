@@ -15,7 +15,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { acceptedFileTypes, importFiles, readFilesFromList, type FileInput, type ImportResult } from '../core/importer';
+import { importFiles, readFilesFromList, type FileInput, type ImportResult } from '../core/importer';
 import { navigate } from '../lib/router';
 import { useApp } from '../state/AppStore';
 import { Button, Field, Modal } from './ui';
@@ -167,6 +167,8 @@ function ImportDialog({
 
   const loadFiles = async (list: FileList | File[]) => {
     setReading(true);
+    setPreview(null);
+    setFiles([]);
     setReadError(null);
     try {
       const read = await readFilesFromList(list);
@@ -174,7 +176,7 @@ function ImportDialog({
       setPreview(importFiles(read));
       if (!projectName) {
         const firstPath = read.find((file) => file.path?.includes('/'))?.path;
-        const folder = firstPath?.split('/').slice(0, -1).filter(Boolean).pop();
+        const folder = firstPath?.split('/')[0];
         setProjectName(folder || activeProject?.name || '');
       }
     } catch (error) {
@@ -216,7 +218,7 @@ function ImportDialog({
   };
 
   const finish = async () => {
-    if (!preview || preview.entities.length === 0) return;
+    if (!preview || !canSubmit) return;
     setBusy(true);
     try {
       if (mode === 'create') {
@@ -230,32 +232,35 @@ function ImportDialog({
       }
       onClose();
       navigate('entities');
+    } catch (error) {
+      setReadError('Import failed. Check available browser storage. ' + (error instanceof Error ? error.message : ''));
     } finally {
       setBusy(false);
     }
   };
 
   const entityCount = preview?.entities.length ?? 0;
-  const canSubmit = Boolean(preview && entityCount > 0 && (mode === 'into' ? activeProject : projectName.trim()));
+  const extras = (preview?.assetBlobs.length ?? 0) + (preview?.modelsFile != null ? 1 : 0);
+  const canSubmit = mode === 'into' ? Boolean(activeProject && (entityCount || extras)) : Boolean(entityCount && projectName.trim());
 
   return (
     <Modal
       open={open}
       onClose={onClose}
       title="Import OpenBOR files"
-      subtitle="OpenBOR model .txt files, models.txt, and asset paths. Files are parsed in this browser and never uploaded."
+      subtitle="Choose the Data folder, models, configuration or custom game files. Files are parsed in this browser and never uploaded."
       wide
       footer={
         <>
           <span className="small muted" style={{ marginRight: 'auto' }}>
             {entityCount > 0
               ? `${entityCount} model${entityCount === 1 ? '' : 's'} ready`
-              : 'Select model files to continue'}
+              : mode === 'into' && extras ? extras + ' supporting files ready' : 'Select model files to continue'}
           </span>
           <Button variant="secondary" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button variant="primary" onClick={() => void finish()} disabled={!canSubmit || busy} loading={busy}>
+          <Button variant="primary" onClick={() => void finish()} disabled={!canSubmit || busy || reading} loading={busy}>
             {mode === 'create' ? 'Create project' : 'Import into project'}
           </Button>
         </>
@@ -354,7 +359,6 @@ function ImportDialog({
           ref={fileInputRef}
           type="file"
           multiple
-          accept={acceptedFileTypes()}
           hidden
           onChange={(event) => {
             if (event.target.files?.length) void loadFiles(event.target.files);
@@ -392,8 +396,7 @@ function ImportDialog({
           {files.length > 0 ? (
             <div className="small muted">
               Selected {files.length} file{files.length === 1 ? '' : 's'}
-              {preview.skipped ? ` · ${preview.skipped} skipped` : ''}. Text is parsed locally; images are stored in this browser for the sprite editor, and
-              audio is indexed by path.
+              {preview.skipped ? ` · ${preview.skipped} skipped` : ''}. Game assets are saved in this browser for playtesting.
             </div>
           ) : null}
           {preview.errors.length > 0 ? (
@@ -439,7 +442,7 @@ function ImportDialog({
         </>
       ) : (
         <div className="small muted">
-          Limits: 2 MB per .txt file, 1 GB total, 20,000 files per import. Folders are read recursively,
+          Limits: 2 MB per editable .txt file, 4 GB total, 100,000 files per import. Folders are read recursively,
           including nested subfolders. Level .txt files are listed under Levels and are
           edited as text.
         </div>

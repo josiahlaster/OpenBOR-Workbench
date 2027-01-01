@@ -74,13 +74,13 @@ The import dialog accepts:
 - A whole folder. Folders are read recursively, including nested subfolders, and each file keeps its path relative to the folder. Pick a folder that contains the game's `data` directory so paths resolve correctly.
 - A `models.txt` file, which is stored with the project and indexed.
 - Level `.txt` files, which are listed under Levels and edited as raw text.
-- Images and audio found in the folder. Images are stored in the browser for the sprite editor; audio is indexed by path only.
+- Images, audio, WebM movies, palettes, scripts and supporting text are stored locally in IndexedDB.
 
 Drag files onto the dialog, click **Choose files**, or click **Choose folder**. Files can also be dropped against other import entry points.
 
 Before anything is created, the dialog shows a preview: how many models were found, whether a models.txt was recognized, how many asset paths were indexed, and any errors or warnings. Nothing is parsed on a server; all parsing happens in the browser.
 
-Import limits: 2 MB per `.txt` file, 1 GB total, and 20,000 files per import.
+Import limits: 4 GB (4,294,967,296 bytes) and 100,000 files per selection. Editable text files are limited to 2 MB. Keep the original folder because JSON backups omit the binary files.
 
 The importer preserves the original text. Comments, scripts, indentation, spacing, and commands that OpenBOR Stats does not recognize are kept byte for byte and appear again in exports.
 
@@ -127,7 +127,9 @@ Every number comes from the imported or saved model text. Comparison links let y
 
 ## Playing a project in the browser
 
-On **Entities**, the **Play ** button packages the active project (models, models.txt, and imported assets) as a zip and opens the bundled OpenBOR WebAssembly engine (`public/openbor-wasm`) in a new tab. The zip is handed over through a same-origin browser cache under a one-time key; nothing leaves your computer.
+For Ogres Mayhem, choose **Import → Choose folder** and select the unpacked `build/Data` folder. Projects already working in the previous WebM build can be reused. Open **Entities → Play**, review the compatibility findings, keep **Automatic** for the standard fixes and click **Launch game**. See UPDATE.md for Manual and Strict modes. Allow the game tab to open and leave Workbench open until loading begins. Use HTTPS or localhost.
+
+The editor sends a snapshot of the current text, including unsaved changes, to the game tab. The loader reads assets from IndexedDB in batches and resolves paths under Data without regard to letter case. Each game file occupies one entry in the engine filesystem. No whole-game ZIP is built for Play. The game still needs enough RAM for all loaded files plus runtime memory. The 4 GB selection limit does not guarantee every game can run on every machine.
 
 Requirements and notes:
 
@@ -191,6 +193,6 @@ Commands (run from the project root):
 | `npm run typecheck` | TypeScript check only. |
 | `npm run verify` | Typecheck, tests, and build in one pass. |
 
-The stack is Vite, React, and TypeScript, with fflate for zip handling and lucide-react for icons. Tests use Vitest with Testing Library and fake-indexeddb. The bundled engine lives in `public/openbor-wasm`; see the manually modified files there and in `src/lib/playtest.ts` for how a project zip reaches the engine.
+The stack is Vite, React, and TypeScript, with fflate for zip handling and lucide-react for icons. Tests use Vitest with Testing Library and fake-indexeddb. The bundled engine lives in `public/openbor-wasm`; see the manually modified files there and in `src/lib/playtest.ts` for how the project reaches the engine.
 
 The app is deployed with GitHub Actions on every push to `master`. The workflow runs `npm ci`, `npm run build`, and publishes `dist/` to GitHub Pages. The Pages source in the repository settings must be set to GitHub Actions for the deploy to succeed.

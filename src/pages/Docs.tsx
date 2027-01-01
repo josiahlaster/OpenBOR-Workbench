@@ -127,12 +127,10 @@ export function Docs() {
               <li><strong>Files:</strong> pick one or more <span className="mono">.txt</span> files directly.</li>
               <li><strong>Drag and drop:</strong> drop a folder or files onto the import dialog.</li>
               <li>
-                Limits: 2 MB per text file, 1 GB total, and 20,000 files per import. Files beyond these limits are
-                reported and skipped.
+                Limits: 4 GB and 100,000 files per selection. Editable text files can be up to 2 MB.
               </li>
               <li>
-                Images, sounds and scripts are not stored. Their paths are indexed so that validation can report
-                missing frame images or icons.
+                Images, audio, WebM movies, palettes, scripts and configuration files are stored locally for playtesting.
               </li>
             </ul>
             <h3>Managing projects</h3>
@@ -180,8 +178,7 @@ export function Docs() {
               <li>Spawn points and their coordinates, and the level order.</li>
             </ul>
             <p>
-              <strong>Play in browser</strong> (available from the Editor and the Entities page) packs the project
-              into a zip and starts the bundled OpenBOR WebAssembly build in a new tab, so you can test a model or
+              <strong>Play in browser</strong> (available from the Editor and the Entities page) reads game assets in batches from local browser storage and starts the bundled OpenBOR WebAssembly build in a new tab, so you can test a model or
               level without installing the engine. Use a project whose files are complete, and check the browser
               console if the game does not start. Playtest depends on the engine and on your assets, so validation
               passing does not guarantee that the game will run it.
@@ -417,10 +414,10 @@ freeze    x y width height damage [freeze_time] [no_block] [no_flash] [pause] [z
             <h2>Limitations</h2>
             <ul>
               <li>Level files are edited as text, with a set of structured controls. PAK archives are not supported.</li>
-              <li>Sprite, sound, and script files are indexed by path only. The app does not preview sprites or run scripts.</li>
+              <li>Playtesting requires enough browser storage and memory for the game. Keep your original game folder.</li>
               <li>Structured editing covers the documented header fields and common frame properties; structural animation creation and bulk frame operations use the raw editor.</li>
               <li>The app does not recreate the original Windows tools: Test Factory, Level Designer, HUD Designer, Wall Calculator, Format Factory, PAK import, or MUGEN import.</li>
-              <li>Import limits: 2 MB per text file, 1 GB total, and 20,000 files per import. Oversized or unsupported files are reported and skipped.</li>
+              <li>Import limits: 2 MB per editable text file, 4 GB total and 100,000 files per import.</li>
               <li>All projects live in one browser profile. Clearing site data, using private browsing, or changing browsers can remove them. Export project bundles and .txt files for backup.</li>
               <li>Export is intentionally textual and preserves unknown data, but compatibility with a specific OpenBOR build has not been verified by running that build inside this app.</li>
             </ul>
