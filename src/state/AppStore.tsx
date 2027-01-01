@@ -240,15 +240,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         assetPaths: [],
       };
       if (imported) project = addImportedEntities(project, imported);
+      await storage.saveAssets(project.id, imported?.assetBlobs ?? [], project, true);
       setProjects((current) => [project, ...current]);
       setActiveProject(project.id);
-      await persistProject(project);
-      if (imported?.assetBlobs.length) {
-        await storage.saveAssets(project.id, imported.assetBlobs).catch(() => {
-          notify('Some project images could not be saved to local storage.', 'error');
-        });
-        forgetProjectAssets(project.id);
-      }
       notify(`Project "${project.name}" created.`, 'success');
       return project;
     },
@@ -335,14 +329,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const result = runImport(files);
       if (!project) return result;
       const next = addImportedEntities(project, result);
+      await storage.saveAssets(projectId, result.assetBlobs, next);
+      forgetProjectAssets(projectId);
       setProjects((current) => current.map((item) => (item.id === projectId ? next : item)));
-      await persistProject(next);
-      if (result.assetBlobs.length > 0) {
-        await storage.saveAssets(projectId, result.assetBlobs).catch(() => {
-          notify('Some images could not be saved to local storage.', 'error');
-        });
-        forgetProjectAssets(projectId);
-      }
       if (result.entities.length > 0) {
         notify(
           `Imported ${result.entities.length} model${result.entities.length === 1 ? '' : 's'}${
@@ -352,6 +341,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         );
       } else if (result.errors.length > 0) {
         notify(result.errors[0].message, 'error');
+      } else if (result.assetBlobs.length || result.modelsFile !== null) {
+        notify('Game files saved. Start a new playtest to load changes.', 'success');
       }
       return result;
     },

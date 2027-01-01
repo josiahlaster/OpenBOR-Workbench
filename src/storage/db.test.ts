@@ -78,3 +78,11 @@ describe('storage', () => {
     expect(await storage.getSettings()).toBeNull();
   });
 });
+
+it('commits the project with multiple batches of assets', async () => {
+  const game = project('batched', 2);
+  const assets = Array.from({length: 515}, (_, i) => ({path: 'Data/' + i + '.gif', blob: new Blob(['test'])}));
+  await storage.saveAssets(game.id, assets, game);
+  expect(await storage.getProject(game.id)).toEqual(game);
+  expect(await storage.listAssets(game.id)).toHaveLength(515);
+});

@@ -7,12 +7,6 @@ import { storage } from '../storage/db';
 export const PLAYTEST_LOADER_PATH = `${import.meta.env.BASE_URL}openbor-wasm/game.html`;
 
 /**
- * Cache the game tab reads the project zip from. The loader deletes each entry once it has taken
- * the zip, so the cache only holds data between Play and the game tab starting.
- */
-export const PLAYTEST_CACHE = 'openbor-playtest';
-
-/**
  * Map an imported virtual path (for example `mygame/data/chars/angel/duck1.gif`) to the path the
  * engine reads from its game root (`data/chars/angel/duck1.gif`). Paths without a `data` folder
  * are placed under `data/`.
@@ -45,7 +39,7 @@ function addReferencedNameCopies(files: Record<string, Uint8Array>, texts: strin
   }
 }
 
-/** Build the game zip the engine loads: text models, models.txt, and every imported asset. */
+/** Legacy ZIP helper for small projects. Browser Play bypasses this in-memory archive. */
 export async function buildProjectZip(
   project: Project,
   unsavedText: Record<string, string> = {},
@@ -93,21 +87,29 @@ export async function buildProjectZip(
   return zipSync(files, { level: 0 });
 }
 
-/**
- * Zip the project and open it in a new tab running the real OpenBOR engine. The zip is handed over
- * through the same-origin Cache API under a one-time key, so the game tab does not depend on this
- * page staying open. Nothing leaves the browser.
- */
+/** Send live text only. Game assets stay in IndexedDB until the engine is ready. */
 export async function playProjectInBrowser(
   project: Project,
   unsavedText: Record<string, string> = {},
 ): Promise<void> {
-  const bytes = await buildProjectZip(project, unsavedText);
-  const key = `/openbor-playtest/${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}.zip`;
-  const cache = await caches.open(PLAYTEST_CACHE);
-  // Drop zips left behind by earlier Play clicks that never reached the game tab.
-  for (const stale of await cache.keys()) await cache.delete(stale);
-  await cache.put(key, new Response(new Blob([bytes.slice()], { type: 'application/zip' })));
-  // window.open can return null even when the tab opens, so the entry is left for the game tab to take.
-  window.open(`${PLAYTEST_LOADER_PATH}?${new URLSearchParams({ playtest: key, title: project.name })}`, '_blank');
+  const key = crypto.randomUUID();
+  const channel = new BroadcastChannel('openbor-' + key);
+  const timer = window.setTimeout(() => channel.close(), 60000);
+  channel.onmessage = ({ data }) => {
+    if (data !== 'ready') return;
+    const files = project.entities.map(entity => ({
+      path: enginePathFor(entity.path),
+      text: unsavedText[entity.id] ?? entity.raw,
+    }));
+    files.push({path: 'data/models.txt', text: project.modelsFile ?? generateModelsManifest(project.entities)});
+    channel.postMessage({ projectId: project.id, files });
+    window.clearTimeout(timer);
+    channel.close();
+  };
+  const params = new URLSearchParams({ playtest: key, title: project.name });
+  if (!window.open(`${PLAYTEST_LOADER_PATH}?${params}`, '_blank')) {
+    window.clearTimeout(timer);
+    channel.close();
+    throw new Error('Allow pop-ups for Workbench to open the playtest.');
+  }
 }

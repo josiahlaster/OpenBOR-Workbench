@@ -13,6 +13,29 @@ export interface AssetRecord {
   projectId: string;
   path: string;
   blob: Blob;
+  parts?: { path: string; start: number; end: number; type: string }[];
+}
+
+// Group small files to avoid opening thousands of backing files during one commit.
+// Packed keys sort before subsequent single-file overrides.
+function packAssets(assets: {path: string; blob: Blob}[]) {
+  const records: Pick<AssetRecord, 'path' | 'blob' | 'parts'>[] = [];
+  let index = 0;
+  while (index < assets.length) {
+    const parts: NonNullable<AssetRecord['parts']> = [];
+    const blobs: Blob[] = [];
+    let size = 0;
+    while (index < assets.length && parts.length < 512) {
+      const {path, blob} = assets[index];
+      if (size && size + blob.size > 8 * 1024 * 1024) break;
+      parts.push({path, start: size, end: size + blob.size, type: blob.type});
+      blobs.push(blob);
+      size += blob.size;
+      index++;
+    }
+    records.push({path: '\0pack-' + records.length, blob: new Blob(blobs), parts});
+  }
+  return records;
 }
 
 let databasePromise: Promise<IDBDatabase> | null = null;
@@ -130,21 +153,30 @@ export const storage = {
     );
   },
 
-  async saveAssets(projectId: string, assets: { path: string; blob: Blob }[]): Promise<void> {
-    if (assets.length === 0) return;
+  async saveAssets(projectId: string, assets: { path: string; blob: Blob }[], project?: Project, fresh = false): Promise<void> {
+    if (!project && assets.length === 0) return;
     const db = await openDatabase();
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(ASSET_STORE, 'readwrite');
+      // Keep metadata and assets atomic, including on browser quota failures.
+      const tx = db.transaction([PROJECT_STORE, ASSET_STORE], 'readwrite');
       const store = tx.objectStore(ASSET_STORE);
-      for (const asset of assets) {
-        const record: AssetRecord = {
-          key: `${projectId}\u0000${asset.path}`,
-          projectId,
-          path: asset.path,
-          blob: asset.blob,
-        };
-        store.put(record);
+      if (project) tx.objectStore(PROJECT_STORE).put(project);
+      const records = fresh && assets.length > 1024 ? packAssets(assets) : assets;
+      let cursor = 0;
+      function queueBatch() {
+        const end = Math.min(cursor + 256, records.length);
+        while (cursor < end) {
+          const asset = records[cursor++];
+          const record: AssetRecord = {
+            key: `${projectId}\u0000${asset.path}`,
+            projectId,
+            ...asset,
+          };
+          const request = store.put(record);
+          if (cursor === end && cursor < records.length) request.onsuccess = queueBatch;
+        }
       }
+      queueBatch();
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error ?? new Error('Could not save project assets.'));
       tx.onabort = () => reject(tx.error ?? new Error('Saving project assets was aborted.'));
@@ -155,7 +187,17 @@ export const storage = {
     const records = await transaction<AssetRecord[]>(ASSET_STORE, 'readonly', (store) =>
       store.index('projectId').getAll(projectId),
     );
-    return records ?? [];
+    const files = new Map<string, AssetRecord>();
+    for (const record of records ?? []) {
+      if (!record.parts) files.set(record.path, record);
+      else for (const part of record.parts) {
+        files.set(part.path, {
+          key: projectId + '\0' + part.path, projectId, path: part.path,
+          blob: record.blob.slice(part.start, part.end, part.type),
+        });
+      }
+    }
+    return Array.from(files.values());
   },
 
   async deleteAssetsForProject(projectId: string): Promise<void> {

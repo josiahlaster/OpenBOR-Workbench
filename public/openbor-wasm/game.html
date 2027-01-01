@@ -29,9 +29,36 @@
         <div id="overlay"></div>
         <div id="buttons-overlay"></div>
     </div>
+    <section id="player-log" aria-label="Playtest log">
+        <header><strong>Playtest log</strong><span id="log-status" role="status">Loading</span>
+            <button id="log-copy">Copy</button><button id="log-save">Save</button>
+            <button id="log-toggle" aria-expanded="true" aria-controls="log-lines">Hide log</button>
+        </header>
+        <pre id="log-lines" tabindex="0"></pre>
+    </section>
+    <section id="compat" hidden aria-label="Playtest compatibility">
+        <div class="review">
+            <div class="kicker">OPENBOR WORKBENCH &nbsp; / &nbsp; PLAYTEST</div>
+            <h1 id="game-name"></h1>
+            <div class="versions"><b id="build"></b><span id="target"></span></div>
+            <h2>Compatibility</h2>
+            <div class="modes" role="radiogroup" aria-label="Compatibility mode">
+                <label><input type="radio" name="mode" value="automatic">Automatic</label>
+                <label><input type="radio" name="mode" value="manual">Manual</label>
+                <label><input type="radio" name="mode" value="strict">Strict</label>
+            </div>
+            <p id="mode-note"></p>
+            <div id="rules"></div>
+            <details><summary id="findings"></summary><pre id="results"></pre></details>
+            <footer><small>Settings are saved for this project.<br>Fixes apply only during play.</small>
+                <button id="launch">Launch game &#8594;</button></footer>
+        </div>
+    </section>
+    <script src="content/compatibility.js"></script>
+    <script src="content/player-log.js"></script>
+    <script src="content/script-compat.js"></script>
+    <script src="content/scene-video.js"></script>
     <script>
-        // Served from the Freebuff workbench. The Play button stores the project zip in the Cache API under ?playtest=<key>.
-        const PLAYTEST_CACHE = 'openbor-playtest';
         // Resolved from this page's own URL so the loader works under any hosting base path.
         const contentPath = new URL('content/', window.location.href).href;
         const launchParams = new URLSearchParams(window.location.search);
@@ -76,31 +103,28 @@
         window.myGame.overlay = document.getElementById('overlay');
         window.myGame.buttonsOverlay = document.getElementById('buttons-overlay');
 
-        // The project zip is read here, in the game's own document, and then released from the cache.
-        async function takePlaytestZip(key) {
-            const cache = await caches.open(PLAYTEST_CACHE);
-            const response = await cache.match(key);
-            if (!response) return null;
-            await cache.delete(key);
-            return URL.createObjectURL(await response.blob());
+        // Receive only the text snapshot. The engine reads binary assets in batches.
+        if (!playtestKey) {
+            playerLog.stop('Missing launch key');
+            myGame.LoadingOverlay.textContent = 'Use Play in Workbench to start a game.';
+        } else {
+            const channel = new BroadcastChannel('openbor-' + playtestKey);
+            const timer = setTimeout(() => {
+                channel.close();
+                playerLog.stop('Launch expired');
+                myGame.LoadingOverlay.textContent = 'Launch expired. Click Play again in Workbench.';
+            }, 60000);
+            channel.onmessage = ({data}) => {
+                clearTimeout(timer);
+                channel.close();
+                playerLog.log('Project', document.title + ' • ' + data.files.length + ' text files from editor');
+                myGame.snapshot = data;
+                const script = document.createElement('script');
+                script.src = myGame.paths['main.js'];
+                document.body.appendChild(script);
+            };
+            channel.postMessage('ready');
         }
-
-        (async () => {
-            try {
-                const zipUrl = playtestKey ? await takePlaytestZip(playtestKey) : null;
-                if (!zipUrl) {
-                    window.myGame.LoadingOverlay.textContent = 'Open this page with Play button from the workbench.';
-                    return;
-                }
-                window.myGame.paths.assetsPaths = [zipUrl];
-            } catch (error) {
-                window.myGame.LoadingOverlay.textContent = 'Could not read the project: ' + error.message;
-                return;
-            }
-            var script = document.createElement('script');
-            script.src = window.myGame.paths['main.js'];
-            document.body.appendChild(script);
-        })();
     </script>
 </body>
 </html>

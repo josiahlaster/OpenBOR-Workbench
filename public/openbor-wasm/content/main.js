@@ -4,40 +4,26 @@
     const canvas = myGame.canvas;
     canvas.style.display = 'block';
     canvas.focus();
-    function getClosestMultiplier(baseWidth, baseHeight, windowWidth, windowHeight) {
-        const maxWidthMultiplier = Math.floor(windowWidth / baseWidth);
-        const maxHeightMultiplier = Math.floor(windowHeight / baseHeight);
-        const maxMultiplier = Math.min(maxWidthMultiplier, maxHeightMultiplier);
-
-        let multiplier = maxMultiplier;
-
-        // Try to adjust for .25, .50, .75 steps
-        while (multiplier > 0) {
-            let candidateMultipliers = [multiplier, multiplier + 0.25, multiplier + 0.5, multiplier + 0.75].filter(
-                m => baseWidth * m <= windowWidth && baseHeight * m <= windowHeight
-            );
-
-            if (candidateMultipliers.length > 0) {
-                return candidateMultipliers[candidateMultipliers.length - 1];
-            }
-            multiplier -= 1;
-        }
-        return 1;
-    }
+    const compatibility = window.workbenchCompatibility;
+    let resolution;
     function resizeCanvas() {
-        const windowWidth = window.innerWidth;
-        const windowHeight = window.innerHeight;
-
-        let selectedMultiplier = getClosestMultiplier(myGame.baseWidth, myGame.baseHeight, windowWidth, windowHeight);
-
-        const newWidth = myGame.baseWidth * selectedMultiplier;
-        const newHeight = myGame.baseHeight * selectedMultiplier;
-
-        canvas.style.width = `${newWidth}px`;
-        canvas.style.height = `${newHeight}px`;  // decimal multipliers are not good for pixel art. most devices should be max resolution anyway
-        console.log(`canvas size: ${newWidth}px x ${newHeight}px Multiplayer: ${selectedMultiplier}`)
+        const dock = document.getElementById('player-log').getBoundingClientRect().height;
+        document.body.style.setProperty('--log-height', dock + 'px');
+        const [w,h] = resolution || [canvas.width || 320, canvas.height || 240];
+        const [width,height] = compatibility.fit(w, h, window.innerWidth, window.innerHeight - dock);
+        const container = document.getElementById('game-container');
+        container.style.width = width + 'px';
+        container.style.height = height + 'px';
     }
-
+    function readResolution(text) {
+        const match = /Initialized video[.\s]+(\d+)\s*[x×]\s*(\d+)/i.exec(text);
+        if (!match || !Number(match[1]) || !Number(match[2])) return;
+        resolution = [Number(match[1]), Number(match[2])];
+        resizeCanvas();
+        playerLog.log('Display', 'Fit to game resolution ' + resolution.join('×'));
+    }
+    new MutationObserver(resizeCanvas).observe(canvas, {attributes:true, attributeFilter:['width','height']});
+    document.addEventListener('fullscreenchange', resizeCanvas);
 
     function isMobileDevice() {
         return 'ontouchstart' in window || navigator.maxTouchPoints > 0;
@@ -100,66 +86,93 @@
         }
     };
 
-    myGame.unzipToFS = async function(zipFilePaths) {
-        const zipFiles = Array.isArray(zipFilePaths) ? zipFilePaths : [zipFilePaths];
-        try {
-            for (const zipFilePath of zipFiles) {
-
-                const response = await fetch(zipFilePath);
-                if (!response.ok) {
-                    throw new Error(`Failed to load ${zipFilePath}: ${response.status} ${response.statusText}`);
-                }
-
-                const arrayBuffer = await response.arrayBuffer();
-
-                let unzipData;
-                try {
-                    unzipData = fflate.unzipSync(new Uint8Array(arrayBuffer));
-                } catch (error) {
-                    console.error(`Error during unzipping ${zipFilePath}:`, error);
-                    throw error;
-                }
-
-                if (unzipData) {
-                    const foldersToCreate = new Set();
-                    const filesToWrite = new Set();
-
-                    for (let filename in unzipData) {
-                        const fileData = unzipData[filename];
-                        const fullPath = '/' + filename;
-                        const folderPath = fullPath.substring(0, fullPath.lastIndexOf('/'));
-
-                        if (fileData.length === 0) {
-                            foldersToCreate.add(folderPath);
-                        } else {
-                            filesToWrite.add({ fullPath, fileData });
-                        }
-                    }
-
-                    foldersToCreate.forEach(folderPath => {
-                        try {
-                            FS.mkdirTree(folderPath);
-                        } catch (e) {
-                            console.warn(`Folder creation skipped or failed for ${folderPath}:`, e);
-                        }
-                    });
-
-                    filesToWrite.forEach(({ fullPath, fileData }) => {
-                        try {
-                            FS.writeFile(fullPath, fileData);
-                        } catch (error) {
-                            console.error(`Error writing file ${fullPath}:`, error);
-                        }
-                    });
-                } else {
-                    throw new Error(`Unzipping ${zipFilePath} failed, unzipData is undefined`);
-                }
-            }
-        } catch (error) {
-            console.error('Failed to unzip to FS:', error);
-            throw error;
+    // One MEMFS entry per file, even for Windows projects with inconsistent path casing.
+    async function loadWorkbenchProject({projectId, files}) {
+        const request = req => new Promise((resolve, reject) => {
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+        });
+        const directories = new Set();
+        const staged = new Map();
+        const loaded = new Set();
+        const overrides = new Set();
+        const encoder = new TextEncoder();
+        function write(path, bytes, text = false) {
+            const parts = path.replaceAll('\\', '/').split('/').filter(p => p && p !== '.');
+            if (parts.includes('..') || !parts.length) throw new Error('Invalid game path: ' + path);
+            const root = parts.findIndex(part => part.toLowerCase() === 'data');
+            const target = '/data/' + parts.slice(root + 1).join('/');
+            if (overrides.has(target)) return;
+            if (text) overrides.add(target);
+            staged.set(target, bytes);
         }
-    };
+        for (const file of files) write(file.path, encoder.encode(file.text), true);
+        files.length = 0;
+        const db = await request(indexedDB.open('openbor-stats'));
+        try {
+            const prefix = projectId + '\0';
+            let after = prefix;
+            for (;;) {
+                const store = db.transaction('assets').objectStore('assets');
+                const range = IDBKeyRange.bound(after, projectId + '\x01', true, true);
+                const batch = await request(store.getAll(range, 24));
+                if (!batch.length) break;
+                after = batch[batch.length - 1].key;
+                for (let i = 0; i < batch.length; i += 12) {
+                    // Apply newer single-file overrides after packed originals in key order.
+                    const group = batch.slice(i, i + 12);
+                    const buffers = await Promise.all(group.map(asset => asset.blob.arrayBuffer()));
+                    group.forEach((asset, index) => {
+                        const bytes = new Uint8Array(buffers[index]);
+                        if (asset.parts) {
+                            for (const part of asset.parts) {
+                                write(part.path, bytes.subarray(part.start, part.end));
+                            }
+                        } else write(asset.path, bytes);
+                    });
+                }
+                myGame.LoadingOverlay.textContent = 'Loading ' + staged.size.toLocaleString() + ' files…';
+            }
+        } finally {
+            db.close();
+        }
+        myGame.LoadingOverlay.textContent = 'Checking compatibility…';
+        const selected = await compatibility.review(projectId, staged, playerLog.log);
+        const movies = window.createSceneVideo(playerLog.log, undefined, selected.paths);
+        const context = {movies, log: playerLog.log};
+        const writtenText = new Set();
+        for (const [path, original] of staged) {
+            const target = selected.paths ? path.toLowerCase() : path;
+            if (writtenText.has(target)) continue;
+            if (overrides.has(path)) writtenText.add(target);
+            const parent = target.slice(0, target.lastIndexOf('/'));
+            if (!directories.has(parent)) {
+                FS.mkdirTree(parent);
+                directories.add(parent);
+            }
+            const bytes = compatibility.apply(target, original, selected, context);
+            FS.writeFile(target, bytes, {canOwn:true});
+            loaded.add(target);
+        }
+        staged.clear();
+        playerLog.log('Mounted', loaded.size.toLocaleString() + ' files in /data');
+        for (const name of ['models.txt', 'levels.txt', 'video.txt', 'menu.txt', 'script.txt', 'lifebar.txt']) {
+            const path = '/data/' + name;
+            playerLog.log('Check', path + (loaded.has(path) ? ' • available (' + FS.stat(path).size + ' bytes)' : ' • absent' + (['models.txt','levels.txt'].includes(name) ? '' : ' (optional)')));
+        }
+        playerLog.attach(FS);
+        if (selected.movies) movies.attach(FS, window.Asyncify);
+        if (!selected.paths) return;
+        // Restrict case folding to the game tree. Preserve /Paks, /dev and save paths.
+        const dataRoot = FS.lookupPath('/data').node;
+        const lookup = FS.lookupNode;
+        FS.lookupNode = function(parent, name) {
+            if (parent === FS.root && name.toLowerCase() === 'data') return dataRoot;
+            let dir = parent;
+            while (dir && dir.parent !== dir && dir !== dataRoot) dir = dir.parent;
+            return lookup.call(FS, parent, dir === dataRoot ? name.toLowerCase() : name);
+        };
+    }
 
     function unzipOpenBOR() {
         return myGame.unzipFile(myGame.paths['OpenBOR.zip'], {
@@ -180,12 +193,13 @@
 				function() {
 					window.Module.addRunDependency('unpack');
 
+                    playerLog.log('Loader', 'Reading local project files');
                     try {
                         FS.mkdir('/Paks');
                     } catch (e) {
                         console.log("/Paks directory already exists");
                     }
-                    const pakFilename = `${document.title}.pak`;
+                    const pakFilename = "Workbench.pak";
 					if (myGame.assetType === 'pak') {
 						FS.createPreloadedFile('/Paks', pakFilename, myGame.paths.assetsPaths[0], true, false,
 							function() {
@@ -201,21 +215,21 @@
 						);
 						window.Module.arguments = [];
 					} else {
-						myGame.unzipToFS(myGame.paths.assetsPaths)
+						loadWorkbenchProject(myGame.snapshot)
 							.then(() => {
                                 try {
                                     FS.writeFile(`/Paks/${pakFilename}`, new Uint8Array());
                                     console.log(`Created empty pak file: /Paks/${pakFilename}`);
                                 } catch (e) {
-                                    console.error(`Failed to create empty pak file: /Paks/${pakFilename}`, e);
+                                    throw e;
                                 }
 								window.Module.removeRunDependency('unpack');
                                 myGame.LoadingOverlay.style.display = 'none';
 							})
 							.catch(error => {
-								console.error('Failed to unzip game files:', error);
-								window.Module.removeRunDependency('unpack');
-                                myGame.LoadingOverlay.innerText = 'Unpacking error';
+								playerLog.stop(error);
+                                console.error('Project load failed', error);
+                                myGame.LoadingOverlay.innerText = 'Project load failed: ' + error.message;
 							});
 					};
 				}
@@ -223,12 +237,18 @@
 			arguments: [],
 			canvas: myGame.canvas,
 			onRuntimeInitialized: function() {
-				console.log('WASM module initialized');
+				playerLog.running();
+                playerLog.log('Runtime', 'OpenBOR initialized');
 			},
-			print: function(text) {
+			onAbort: reason => playerLog.stop('WASM abort: ' + reason),
+            onExit: code => playerLog.stop('OpenBOR exit ' + code),
+            print: function(text) {
+                readResolution(text);
+                playerLog.log('OpenBOR', text);
 				console.log(text);
 			},
 			printErr: function(text) {
+                playerLog.log('stderr', text);
 				console.error(text);
 			},
 			setStatus: function(text) {
@@ -267,11 +287,12 @@
         unzipOpenBOR().then(() => {
             startGame();
         }).catch((error) => {
-            console.error('Failed to unzip and prepare OpenBOR:', error);
+            playerLog.stop(error);
         });
     }
 
     window.addEventListener('resize', resizeCanvas);
+    new ResizeObserver(resizeCanvas).observe(document.getElementById('player-log'));
     resizeCanvas();
 
     const fflateScript = document.createElement('script');

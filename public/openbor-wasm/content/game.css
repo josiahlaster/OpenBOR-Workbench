@@ -68,3 +68,54 @@ canvas {
 	font-size: 20px;
 	cursor: pointer;
 }
+#player-log {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 10001;
+    color: #e8eef8;
+    background: #101721;
+    border-top: 1px solid #344153;
+    font: 13px system-ui, sans-serif;
+}
+#player-log header { display:flex; align-items:center; gap:8px; padding:6px 10px }
+#log-status { color:#6ee7be; margin-right:auto }
+#player-log[data-stopped] #log-status { color:#ff997f }
+#player-log button { background:#223044; color:inherit; border:1px solid #41516a; border-radius:5px; padding:4px 9px; cursor:pointer }
+#player-log button:hover { background:#354765 }
+#log-lines { height:clamp(80px,23vh,250px); overflow:auto; margin:0; padding:6px 12px; white-space:pre-wrap; overflow-wrap:anywhere; font:12px/1.5 monospace; color:#c1d7e9; background:#080e15; user-select:text }
+body { box-sizing:border-box; padding-bottom:var(--log-height,0px) }
+body #loading-overlay { height:calc(100% - var(--log-height,0px)); font:16px system-ui; text-align:center; overflow-wrap:anywhere }
+@media (max-width:520px){ #player-log strong {display:none} #player-log header{gap:4px} }
+
+#log-summary:not(:empty) { color:#ffba9f; padding:4px 12px 8px; overflow-wrap:anywhere; max-height:12vh; overflow:auto }
+#movie-layer { position:fixed; inset:0 0 var(--log-height,0px); background:black; z-index:10000; display:grid; place-items:center }
+#movie-layer video { position:absolute; inset:0; width:100%; height:100%; object-fit:contain }
+#movie-layer button { position:relative; background:#101721eb; color:white; border:1px solid #8297ac; padding:10px 16px; border-radius:7px; font:600 14px system-ui; cursor:pointer }
+#movie-layer button:last-child { position:absolute; right:12px; bottom:12px }
+#game-container { flex:none; overflow:hidden }
+#canvas { width:100% !important; height:100% !important; display:block }
+#compat { position:fixed; inset:0; z-index:10010; overflow:auto; color:#eef5ff; background:radial-gradient(ellipse at top,#162944,#090f19 70%); font:14px/1.4 system-ui,sans-serif; color-scheme:dark }
+.review { max-width:650px; margin:clamp(12px,5vh,64px) auto; background:#101a29; border:1px solid #2a3c53; border-radius:16px; padding:clamp(16px,4vw,32px); box-shadow:0 20px 70px #0005 }
+.review .kicker { color:#79dbc5; font:bold 11px monospace; letter-spacing:1.5px }
+.review h1 { font-size:26px; margin:8px 0; overflow-wrap:anywhere }
+.review h2 { font-size:16px; margin:22px 0 9px }
+.review .versions,.review footer,.review .modes,#rules label { display:flex; align-items:center; gap:10px; justify-content:space-between }
+.review .versions { flex-wrap:wrap; font-size:13px; color:#a4b5cb }
+.review .modes { background:#080f1a; border-radius:9px; padding:4px; gap:2px }
+.review .modes label { position:relative; flex:1; text-align:center; cursor:pointer; padding:8px 0; border-radius:6px; color:#b7c8dc; font-weight:600 }
+.review .modes input { position:absolute; opacity:0; width:1px }
+.review .modes label:has(:checked) { color:#e2fffa; background:#204a4b }
+.review .modes label:has(:focus-visible) { outline:2px solid #94ebd0 }
+.review small,#mode-note { display:block; font-size:13px; color:#a9bad0 }
+#mode-note { margin:9px 0 16px }
+#rules label { border-top:1px solid #2b384b; padding:13px 0 }
+#rules input { accent-color:#68e6c9; width:16px; height:16px; margin:0 }
+#rules span:first-of-type { flex:1 }
+#rules .count { font:12px monospace; color:#89cfe6; text-align:right; max-width:29% }
+.review details { border-block:1px solid #2b384b; padding:13px 0; color:#a3c7ff }
+.review summary { cursor:pointer }
+.review pre { max-height:195px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; font:12px/1.6 monospace; color:#c7d5e6 }
+.review footer { margin-top:20px }
+#launch { background:#76e3c5; border:0; color:#092720; font-weight:700; border-radius:8px; padding:12px 18px; cursor:pointer }
+#launch:hover { background:#afffe7 }
+@media(max-width:700px){ .review { margin:10px } .review .versions {gap:2px} }
