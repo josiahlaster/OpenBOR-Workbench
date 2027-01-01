@@ -162,6 +162,7 @@ export interface ValidationFinding {
 }
 
 export interface ProjectEntity {
+  registration?: 'load' | 'know' | 'draft';
   id: string;
   fileName: string;
   /** Virtual folder path, e.g. `data/chars/knife/knife.txt`. */

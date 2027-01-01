@@ -67,6 +67,8 @@ function validateHeaderEntry(
     );
     return;
   }
+  if (['candamage','hostile','projectilehit'].includes(spec.key) && entry.args.length &&
+      entry.args.every(value => /^(player|enemy|npc|obstacle|shot|pshot|item|trap|none|all)$/i.test(value))) return;
   if (!spec.repeatable && entry.args.length > spec.args.length) {
     findings.push(
       finding(

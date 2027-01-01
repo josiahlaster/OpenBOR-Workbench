@@ -1,0 +1,1 @@
+These six source templates and 00.png come from Res/EntityTemplates and Res in the supplied OpenBORStats v0.67 distribution. The effect uses the supplied Tools/OBor/data/CHARS/MISC/EMPTY.GIF. The distribution's License.txt is included as license.txt. No desktop executable or sample game is needed.

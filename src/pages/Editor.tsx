@@ -1,3 +1,4 @@
+import { ModelTools } from '../components/ModelCreator';
 import {
   AlertCircle,
   AlertTriangle,
@@ -389,6 +390,7 @@ export function Editor() {
         </div>
       </header>
 
+      {model && !isLevelModel(model) && <ModelTools project={activeProject} entity={currentEntity} dirty={dirty || rawBuffer!==raw} />}
       {draftNotice ? (
         <div className="alert-banner" role="status">
           <Clock size={15} />
@@ -448,6 +450,31 @@ export function Editor() {
               />
             ) : null}
             {tab === 'stats' ? <StatsTab model={model} /> : null}
+            {tab === 'frames' && !isLevelModel(model) && (
+              <div className="row wrap" style={{marginBottom:12}}>
+                <Button size="sm" disabled={rawBuffer!==raw} onClick={()=>{
+                  const value=window.prompt('Animation name (for example, idle or attack2)')?.trim().toLowerCase();
+                  if (!value) return;
+                  if (!/^[a-z][a-z0-9_]*$/.test(value) || model.animations.some(a=>a.name.toLowerCase()===value)) {
+                    notify('Use a unique animation name with letters, numbers or underscores.', 'error');
+                    return;
+                  }
+                  const sprite=selectedFrame?.image || 'none';
+                  const next=raw+['','', 'anim '+value, '\tdelay 7', '\toffset 52 98','\tframe '+sprite,''].join(model.eol || '\n');
+                  commit(next,'Added animation');
+                  setAnimKey({name:value,occurrence:0});
+                  setFrameNumber(1);
+                }}>Add animation</Button>
+                {selectedAnimation && <Button size="sm" disabled={rawBuffer!==raw} onClick={()=>{
+                  if(!window.confirm('Remove '+selectedAnimation.name+' and its frames and scripts? You can undo before leaving the editor.')) return;
+                  const lines=model.lines.slice();
+                  lines.splice(selectedAnimation.line,selectedAnimation.endLine-selectedAnimation.line);
+                  commit(model.bom+lines.map(l=>l.text+l.eol).join(''),'Removed animation');
+                  setAnimKey(null);
+                  setFrameNumber(1);
+                }}>Remove {selectedAnimation.name}</Button>}
+              </div>
+            )}
             {tab === 'frames' ? (
               <FramesTab
                 model={model}
@@ -1098,7 +1125,7 @@ function FramesTab({
       <EmptyState
         icon={FileCode2}
         title="No animation blocks"
-        description="Add an animation in the raw editor, starting with a line such as anim idle, followed by frame commands."
+        description="Use Add animation to start with an idle frame or edit the source in Code."
       />
     );
   }

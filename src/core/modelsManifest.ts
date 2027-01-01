@@ -1,4 +1,4 @@
-import { splitInlineComment, tokenizeLine } from './parser';
+import { isLevelModel, parseModel, splitInlineComment, tokenizeLine } from './parser';
 import type { ProjectEntity } from './types';
 
 export interface ManifestEntry {
@@ -63,6 +63,9 @@ export function generateModelsManifest(
   entities: ProjectEntity[],
   existing?: string | null,
 ): string {
+  const previous = parseModelsManifest(existing ?? '').entries;
+  const byPath = new Map(previous.map(entry => [normalizeAssetPath(entry.path), entry]));
+  const byName = new Map(previous.map(entry => [entry.name.toLowerCase(), entry]));
   const header: string[] = [];
   if (existing) {
     for (const line of existing.split(/\r\n|\n|\r/)) {
@@ -75,12 +78,16 @@ export function generateModelsManifest(
   const seen = new Set<string>();
   const entries: string[] = [];
   for (const entity of entities) {
+    if (entity.summary.type === 'level' || (!entity.summary.type && isLevelModel(parseModel(entity.raw)))) continue;
     const name =
       entity.summary.name?.trim() ||
       entity.fileName.replace(/\.txt$/i, '').replace(/[^\w-]/g, '_');
     if (seen.has(name.toLowerCase())) continue;
     seen.add(name.toLowerCase());
-    entries.push(`load ${name} ${entityManifestPath(entity)}`);
+    const path = entityManifestPath(entity).replace(/^.*?\/data\//i, 'data/');
+    const old = byPath.get(normalizeAssetPath(path)) ?? byName.get(name.toLowerCase());
+    const method = old?.command ?? entity.registration ?? 'load';
+    if (method !== 'draft') entries.push(`${method} ${name} ${path}`);
   }
   return `${[...header, '', ...entries, ''].join('\n')}`;
 }

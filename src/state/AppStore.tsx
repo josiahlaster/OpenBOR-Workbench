@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { addModel, setMethod, type Plan, type Method } from '../core/creator';
 import { parseModel } from '../core/parser';
 import { importFiles as runImport, newId, safeFileName, type FileInput, type ImportResult } from '../core/importer';
 import { buildSummary } from '../core/summary';
@@ -55,6 +56,8 @@ interface AppContextValue {
   renameProject: (id: string, name: string, description: string) => Promise<void>;
   deleteProject: (id: string) => Promise<void>;
   duplicateProject: (id: string) => Promise<void>;
+  createModel: (project:Project, plan:Plan, sprite?:Blob) => Promise<ProjectEntity>;
+  changeMethod: (project:Project, entity:ProjectEntity, method:Method) => Promise<void>;
   importIntoProject: (projectId: string, files: FileInput[]) => Promise<ImportResult>;
   saveEntity: (projectId: string, entityId: string, raw: string, label?: string) => Promise<boolean>;
   saveDraft: (projectId: string, entityId: string, raw: string) => void;
@@ -322,6 +325,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
     },
     [notify, persistProject, projects, setActiveProject],
   );
+
+  const createModel = useCallback(async (project:Project, plan:Plan, sprite?:Blob) => {
+    const {next,entity} = addModel(project, plan);
+    if (plan.asset && !sprite) throw Error('Missing sprite data.');
+    await storage.saveAssets(project.id, plan.asset && sprite ? [{path:plan.asset,blob:sprite}] : [],next);
+    forgetProjectAssets(project.id);
+    setProjects(current=>current.map(item=>item.id===project.id?next:item));
+    return entity;
+  }, []);
+
+  const changeMethod = useCallback(async (project:Project, entity:ProjectEntity, method:Method) => {
+    const next=setMethod(project,entity,method);
+    await storage.saveProject(next);
+    setProjects(current=>current.map(item=>item.id===project.id?next:item));
+  }, []);
 
   const importIntoProject = useCallback(
     async (projectId: string, files: FileInput[]) => {
@@ -712,6 +730,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       renameProject,
       deleteProject,
       duplicateProject,
+      createModel,
+      changeMethod,
       importIntoProject,
       saveEntity,
       saveDraft,
@@ -747,6 +767,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       renameProject,
       deleteProject,
       duplicateProject,
+      createModel,
+      changeMethod,
       importIntoProject,
       saveEntity,
       saveDraft,
