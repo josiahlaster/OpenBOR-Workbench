@@ -1,6 +1,16 @@
 # OpenBOR Workbench 
 
-OpenBOR Workbench is a web application for inspecting, editing, validating, and comparing OpenBOR model `.txt` files. It runs entirely in your browser. No account is required, and no files are uploaded to a server. Projects are saved locally in the browser's IndexedDB storage.
+OpenBOR Workbench is a web application for creating, inspecting, editing, validating, and comparing OpenBOR model `.txt` files. It runs entirely in your browser. No account is required, and no files are uploaded to a server. Projects are saved locally in the browser's IndexedDB storage.
+
+## Creating models
+
+Open a project and choose **Entities → Create model**. Choose a preset, a blank model or a custom template. Set the name, destination, properties and registration. Pick animations and a sprite, then review the generated source and warnings. Creation opens the editor. Use Frames to add or remove animations.
+
+- **Draft** saves the model in the project and leaves it out of data/models.txt. Use this while the model is unfinished. Switching an existing model to Draft removes its registration. Check for references from other game files first.
+- **know** is the default. The engine can load the model when referenced.
+- **load** requests startup loading.
+
+Change the method later in the editor. Custom templates are saved in this browser and retain asset references. Export the template text to move it elsewhere. Model ZIP includes registration instructions and available model assets. Verify shared scripts, sounds and other dependencies separately. Supported browsers can also write a new model export folder. Neither option replaces the desktop game's models.txt.
 
 ## Opening the app
 

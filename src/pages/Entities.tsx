@@ -1,5 +1,6 @@
 import {
   AlertCircle,
+  Plus,
   AlertTriangle,
   ArrowUpDown,
   Copy,
@@ -14,6 +15,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { ModelCreator } from '../components/ModelCreator';
 import { useImport } from '../components/ImportDialog';
 import { ProjectTree } from '../components/ProjectTree';
 import {
@@ -58,6 +60,7 @@ export function Entities() {
     setActiveProject,
   } = useApp();
   const { openImport } = useImport();
+  const [creating,setCreating] = useState(false);
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
   const [issuesOnly, setIssuesOnly] = useState(false);
@@ -176,7 +179,8 @@ export function Entities() {
         subtitle="Characters, enemies, bosses, NPCs, items, and other models registered in this project. Search by model name, file, path, or type."
         actions={
           <>
-            <Button variant="primary" icon={Upload} onClick={() => openImport('into')}>
+            <Button variant="primary" icon={Plus} onClick={()=>setCreating(true)}>Create model</Button>
+            <Button icon={Upload} onClick={() => openImport('into')}>
               Import files
             </Button>
             <Button icon={FileCode2} onClick={() => navigate('manifest')}>
@@ -193,6 +197,7 @@ export function Entities() {
         }
       />
 
+      {creating && <ModelCreator key={activeProject.id} project={activeProject} close={()=>setCreating(false)} />}
       <div className="segmented view-toggle" role="group" aria-label="Entity view" style={{ marginBottom: 14 }}>
         <button type="button" className={view === 'tree' ? 'active' : ''} onClick={() => setView('tree')}>
           Project tree
@@ -263,7 +268,8 @@ export function Entities() {
           description="Import OpenBOR model .txt files, or a data folder. The importer preserves original text and can also register models.txt."
           actions={
             <>
-              <Button variant="primary" icon={Upload} onClick={() => openImport('into')}>Import model files</Button>
+              <Button variant="primary" icon={Plus} onClick={()=>setCreating(true)}>Create model</Button>
+            <Button icon={Upload} onClick={() => openImport('into')}>Import model files</Button>
               <Button onClick={() => navigate('docs')}>Read supported formats</Button>
             </>
           }

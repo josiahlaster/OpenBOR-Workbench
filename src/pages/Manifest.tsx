@@ -141,7 +141,7 @@ function ManifestEditor({
 
       <div className="grid grid-3 stats-row" style={{ marginBottom: 14 }}>
         <div className="stat-card">
-          <div className="stat-label"><Database /> Load entries</div>
+          <div className="stat-label"><Database /> Registrations</div>
           <div className="stat-value">{parsed.entries.length}</div>
           <div className="stat-foot">{parsed.otherLines} other non-empty lines preserved</div>
         </div>
@@ -179,7 +179,7 @@ function ManifestEditor({
               aria-label="models.txt content"
             />
             <div className="row-between small muted" style={{ marginTop: 8 }}>
-              <span>load &lt;model name&gt; &lt;path relative to data/&gt;</span>
+              <span>load or know &lt;model name&gt; &lt;path relative to data/&gt;</span>
               <span>{dirty ? 'Save to keep this manifest in the project.' : 'All changes saved.'}</span>
             </div>
           </div>
@@ -232,15 +232,14 @@ function ManifestEditor({
           ) : buffer ? (
             <div className="callout">
               <CheckCircle2 size={14} />
-              <span>Every load entry resolves to an entity name or path in this project.</span>
+              <span>Every registration resolves to an entity name or path in this project.</span>
             </div>
           ) : null}
           {showGenerated ? (
             <div className="callout">
               <Wand2 size={14} />
               <span>
-                Generated entries from the current entities. Non-load header lines and comments from the
-                existing manifest were preserved. Review the result before saving.
+                Generated registrations using existing load and know choices. Draft models are skipped. Review the result before saving.
               </span>
             </div>
           ) : null}
@@ -256,7 +255,7 @@ function ManifestEditor({
 
       <Card style={{ marginTop: 14 }}>
         <div className="card-head">
-          <h3>Parsed load entries</h3>
+          <h3>Parsed registrations</h3>
           <span className="sub">{parsed.entries.length} lines</span>
         </div>
         <div className="table-wrap">
