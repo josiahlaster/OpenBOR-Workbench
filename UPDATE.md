@@ -1,3 +1,31 @@
+# MUGEN 3.0.1 Windows fix
+
+The component import explicitly targets Studio.tsx. The helper module is now studioCore.ts. When updating an existing checkout, remove the obsolete src/mugen/studio.ts file and keep Studio.tsx. Restart with npm run dev -- --force.
+
+# MUGEN Phase 3
+
+Deploy the full dist directory under /OpenBOR-Workbench/ and refresh the browser. The source is included for local development with npm ci and npm run dev. Existing characters are unchanged until you choose a destination and append animations.
+
+Open **Entities → Import MUGEN character**. Choose **Batch conversion** on the first screen for several drafts, **Destination** on the Animations screen to extend a model, or **Conversion studio** at Review to edit a single conversion. See [MUGEN.md](MUGEN.md).
+
+# MUGEN Phase 2
+
+Deploy the entire dist folder including worker, WASM and JavaScript chunks under /OpenBOR-Workbench/. Run npm ci and npm run dev for local development. Open Entities → Import MUGEN character. See [MUGEN.md](MUGEN.md) for the new Combat & audio step, mapping presets and an example. Existing imports are unchanged. Reimport the original folder or archive to use the additional files.
+
+# Delete and retry
+
+Open the model and choose **Delete model**, or use the trash icon in the Entities tree or table. Export a Model ZIP first if you want a backup. Confirm the model path and leave generated sprite deletion checked to reuse that folder. The Workbench removes matching registrations, revisions and the local draft. It preserves sprites referenced by other project entities, their revisions or their autosaved drafts. Check external scripts and templates separately. Files on disk stay unchanged.
+
+Older MUGEN imports use generated sprite names from the original creation revision for cleanup. If this revision is unavailable or shared files remain, choose another output folder. The Workbench cannot identify files from a model already deleted in a previous release.
+
+# MUGEN importer update
+
+Deploy the entire dist folder, including the worker and unrar WASM assets. This release adds direct RAR intake, character DEF matching, shared palette fixes, ACT color previews for SFF v1, and Select All. Previously converted PNGs keep their original colors. Import again to apply a new palette.
+
+# MUGEN Phase 1
+
+Deploy the entire dist directory at /OpenBOR-Workbench/ including all JavaScript and CSS chunks. For development run npm ci and npm run dev. See [MUGEN.md](MUGEN.md) for the new importer.
+
 # Model Creator release
 
 ## Creating models

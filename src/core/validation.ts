@@ -415,7 +415,7 @@ export function validateModel(model: ParsedModel, context: ValidationContext = {
     }
     for (const frame of animation.frames) {
       for (const command of frame.commands) {
-        if (command.key === 'bbox' && command.args.length < 4) {
+        if (command.key === 'bbox' && command.args[0]?.toLowerCase() !== 'none' && command.args.length < 4) {
           findings.push(
             finding('warning', 'BBOX_ARGS', `A bbox command in "${animation.name}" frame ${frame.number} has fewer than four values.`, {
               line: command.line + 1,

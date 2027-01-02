@@ -153,6 +153,22 @@ export const storage = {
     );
   },
 
+  async removeEntity(project:Project,entityId:string,sprites:string[]){
+    const db=await openDatabase();
+    await new Promise<void>((resolve,reject)=>{
+      const tx=db.transaction([PROJECT_STORE,DRAFT_STORE,ASSET_STORE],'readwrite');
+      tx.oncomplete=()=>resolve();
+      tx.onabort=()=>reject(tx.error??new Error('Could not delete the model.'));
+      try {
+        tx.objectStore(PROJECT_STORE).put(project);
+        tx.objectStore(DRAFT_STORE).delete(entityId);
+        // Creator and MUGEN sprite writes are individual, never packed game assets.
+        const assets=tx.objectStore(ASSET_STORE);
+        for(const path of sprites)assets.delete(project.id+'\0'+path);
+      } catch(error){tx.abort();reject(error)}
+    })
+  },
+
   async saveAssets(projectId: string, assets: { path: string; blob: Blob }[], project?: Project, fresh = false): Promise<void> {
     if (!project && assets.length === 0) return;
     const db = await openDatabase();

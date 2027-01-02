@@ -162,6 +162,7 @@ export interface ValidationFinding {
 }
 
 export interface ProjectEntity {
+  generatedSprites?: string[];
   registration?: 'load' | 'know' | 'draft';
   id: string;
   fileName: string;

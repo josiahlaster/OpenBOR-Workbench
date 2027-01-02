@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { removal } from '../core/removeModel';
 import { addModel, setMethod, type Plan, type Method } from '../core/creator';
 import { parseModel } from '../core/parser';
 import { importFiles as runImport, newId, safeFileName, type FileInput, type ImportResult } from '../core/importer';
@@ -56,13 +57,14 @@ interface AppContextValue {
   renameProject: (id: string, name: string, description: string) => Promise<void>;
   deleteProject: (id: string) => Promise<void>;
   duplicateProject: (id: string) => Promise<void>;
-  createModel: (project:Project, plan:Plan, sprite?:Blob) => Promise<ProjectEntity>;
+  saveConversion: (next:Project, assets:{path:string;blob:Blob}[])=>Promise<void>;
+  createModel: (project:Project, plan:Plan, sprite?:Blob, images?:{path:string;blob:Blob}[]) => Promise<ProjectEntity>;
   changeMethod: (project:Project, entity:ProjectEntity, method:Method) => Promise<void>;
   importIntoProject: (projectId: string, files: FileInput[]) => Promise<ImportResult>;
   saveEntity: (projectId: string, entityId: string, raw: string, label?: string) => Promise<boolean>;
   saveDraft: (projectId: string, entityId: string, raw: string) => void;
   clearDraft: (projectId: string, entityId: string) => Promise<void>;
-  deleteEntity: (projectId: string, entityId: string) => Promise<void>;
+  deleteEntity: (projectId: string, entityId: string, includeSprites:boolean) => Promise<void>;
   duplicateEntity: (projectId: string, entityId: string) => Promise<void>;
   renameEntity: (projectId: string, entityId: string, fileName: string) => Promise<void>;
   setEntityNote: (projectId: string, entityId: string, note: string) => Promise<void>;
@@ -326,10 +328,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [notify, persistProject, projects, setActiveProject],
   );
 
-  const createModel = useCallback(async (project:Project, plan:Plan, sprite?:Blob) => {
+  const saveConversion = useCallback(async (next:Project, assets:{path:string;blob:Blob}[])=>{
+    await storage.saveAssets(next.id,assets,next);
+    forgetProjectAssets(next.id);
+    setProjects(current=>current.map(p=>p.id===next.id?next:p));
+  },[]);
+
+  const createModel = useCallback(async (project:Project, plan:Plan, sprite?:Blob, images:{path:string;blob:Blob}[] = []) => {
     const {next,entity} = addModel(project, plan);
     if (plan.asset && !sprite) throw Error('Missing sprite data.');
-    await storage.saveAssets(project.id, plan.asset && sprite ? [{path:plan.asset,blob:sprite}] : [],next);
+    entity.generatedSprites=plan.asset?[plan.asset]:images.map(image=>image.path);
+    next.assetPaths=[...new Set([...next.assetPaths,...images.map(i=>i.path)])];
+    await storage.saveAssets(project.id, plan.asset && sprite ? [{path:plan.asset,blob:sprite}] : images,next);
     forgetProjectAssets(project.id);
     setProjects(current=>current.map(item=>item.id===project.id?next:item));
     return entity;
@@ -464,23 +474,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const deleteEntity = useCallback(
-    async (projectId: string, entityId: string) => {
-      const project = projects.find((item) => item.id === projectId);
-      const entity = project?.entities.find((item) => item.id === entityId);
-      if (!project || !entity) return;
-      const next: Project = {
-        ...project,
-        entities: project.entities.filter((item) => item.id !== entityId),
-        lastOpenedEntityId:
-          project.lastOpenedEntityId === entityId ? undefined : project.lastOpenedEntityId,
-        updatedAt: Date.now(),
-      };
-      setProjects((current) => current.map((item) => (item.id === projectId ? next : item)));
-      await persistProject(next);
-      await clearDraft(projectId, entityId);
-      notify(`Deleted "${entity.summary.name ?? entity.fileName}".`, 'success');
-    },
-    [clearDraft, notify, persistProject, projects],
+    async (projectId:string,entityId:string,includeSprites:boolean)=>{
+      const project=projects.find(p=>p.id===projectId);
+      const entity=project?.entities.find(e=>e.id===entityId);
+      if(!project||!entity)throw Error('Model no longer exists.');
+      const {next,sprites}=removal(project,entity,drafts,includeSprites);
+      const timer=draftTimers.current[entityId];
+      if(timer)clearTimeout(timer);
+      delete draftTimers.current[entityId];
+      try {
+        await storage.removeEntity(next,entityId,sprites);
+      } catch(error){
+        notify('Deletion failed. The project was not changed.','error');
+        throw error;
+      }
+      forgetProjectAssets(projectId);
+      setDrafts(current=>{const updated={...current};delete updated[entityId];return updated});
+      setProjects(current=>current.map(p=>p.id===projectId?next:p));
+      notify('Deleted '+(entity.summary.name??entity.fileName)+'.','success');
+    },[projects,drafts,notify],
   );
 
   const duplicateEntity = useCallback(
@@ -493,6 +505,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const copy: ProjectEntity = withSummary({
         ...entity,
         id: newId(),
+        generatedSprites: [],
         fileName: `${base}_copy.txt`,
         path: entity.path.replace(/[^/]+\.txt$/i, `${base}_copy.txt`),
         createdAt: stamp,
@@ -730,6 +743,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       renameProject,
       deleteProject,
       duplicateProject,
+      saveConversion,
       createModel,
       changeMethod,
       importIntoProject,
@@ -767,6 +781,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       renameProject,
       deleteProject,
       duplicateProject,
+      saveConversion,
       createModel,
       changeMethod,
       importIntoProject,

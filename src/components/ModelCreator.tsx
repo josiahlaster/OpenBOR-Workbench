@@ -1,5 +1,7 @@
+import {DeleteModel} from './DeleteModel';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Trash2,
   ArrowLeft,
   ArrowRight,
   Check,
@@ -67,6 +69,7 @@ export function ModelTools({
 }) {
   const { changeMethod, notify } = useApp();
   const [busy, setBusy] = useState(false);
+  const [deleting,setDeleting]=useState(false);
   const method = registration(project, entity);
   async function run(fn: () => Promise<void>) {
     setBusy(true);
@@ -141,6 +144,8 @@ export function ModelTools({
       >
         Model ZIP
       </Button>
+      <Button icon={Trash2} size="sm" variant="danger" disabled={busy} onClick={()=>setDeleting(true)}>Delete model</Button>
+      {deleting&&<DeleteModel project={project} entity={entity} close={()=>setDeleting(false)} done={()=>navigate('entities')}/>}
     </div>
   );
 }

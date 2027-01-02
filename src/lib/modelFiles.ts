@@ -58,6 +58,7 @@ export async function modelArchive(project: Project, entity: ProjectEntity, loca
       .filter((v): v is string => !!v && v !== 'none')
       .map((v) => gamePath(v).toLowerCase()),
   );
+  for (const path of entity.generatedSprites??[]) wanted.add(gamePath(path).toLowerCase());
   for (const header of parsed.header)
     if (header.key.startsWith('icon') && header.args[0]) wanted.add(gamePath(header.args[0]).toLowerCase());
   const folder = path.slice(0, path.lastIndexOf('/') + 1);
