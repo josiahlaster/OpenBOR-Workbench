@@ -85,6 +85,7 @@ export function registration(project: Project, entity: ProjectEntity): Method {
   );
 }
 export function setMethod(project: Project, entity: ProjectEntity, method: Method): Project {
+  if(method!=='draft' && /^\s*anim\s+mugen_/im.test(entity.raw)) throw Error('Rename or remove temporary mugen_ animations before registration.');
   const path = gamePath(entity.path),
     name = entity.summary.name || '';
   if (!valid.test(name) || /\s|#/.test(path)) throw Error('Use a model name and path without spaces or #.');

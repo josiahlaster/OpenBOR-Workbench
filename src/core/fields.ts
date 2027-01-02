@@ -974,6 +974,7 @@ export const KNOWN_MODEL_COMMANDS = [
     'globalmap',
     'palette',
     'alternatepal',
+    'com',
     'aironly',
     'sleepwait',
     'secret',

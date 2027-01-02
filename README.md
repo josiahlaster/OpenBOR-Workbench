@@ -2,6 +2,10 @@
 
 OpenBOR Workbench is a web application for creating, inspecting, editing, validating, and comparing OpenBOR model `.txt` files. It runs entirely in your browser. No account is required, and no files are uploaded to a server. Projects are saved locally in the browser's IndexedDB storage.
 
+## Importing MUGEN characters
+
+Choose **Entities → Import MUGEN character**. See [MUGEN.md](MUGEN.md) for the import workflow, supported formats and limits.
+
 ## Creating models
 
 Open a project and choose **Entities → Create model**. Choose a preset, a blank model or a custom template. Set the name, destination, properties and registration. Pick animations and a sprite, then review the generated source and warnings. Creation opens the editor. Use Frames to add or remove animations.

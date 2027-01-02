@@ -1,3 +1,4 @@
+import { removal } from './removeModel';
 import { describe, expect, it } from 'vitest';
 import { addModel, initial, planModel, registration, setMethod } from './creator';
 import { generateModelsManifest, parseModelsManifest } from './modelsManifest';
@@ -98,5 +99,42 @@ describe('model creator', () => {
     expect(planModel(project, effect, { ...initial(effect), name: 'Glow' }).asset).toBe(
       'data/chars/misc/empty.gif',
     );
+  });
+});
+
+describe('model deletion', () => {
+  it('releases generated files and matching registration for retry', () => {
+    const existing = '# keep\r\nknow Other data/other.txt\r\n';
+    const base = { ...project, modelsFile: existing };
+    const plan = planModel(base, source, settings);
+    const { next, entity } = addModel(base, plan);
+    entity.generatedSprites = [plan.asset];
+    const deleted = removal(next, entity, {});
+    expect(deleted.next.modelsFile).toBe(existing);
+    expect(deleted.next.assetPaths).toEqual([]);
+    expect(deleted.sprites).toEqual([plan.asset]);
+    expect(planModel(deleted.next, source, settings).errors).toEqual([]);
+    expect(removal(next, entity, {}, false).next.assetPaths).toEqual([plan.asset]);
+  });
+
+  it('keeps images used by another entity or its draft', () => {
+    const plan = planModel(project, source, settings);
+    const { next, entity } = addModel(project, plan);
+    entity.generatedSprites = [plan.asset];
+    next.entities.push({ ...entity, id: 'copy', path: 'data/copy.txt' });
+    expect(removal(next, entity, {}).sprites).toEqual([]);
+    next.entities[1] = { ...entity, id: 'copy', path: 'data/copy.txt', raw: '', savedRaw: '', revisions: [] };
+    const copy = { projectId: next.id, entityId: 'copy', raw: entity.raw.toUpperCase(), updatedAt: 0 };
+    expect(removal(next, entity, { copy }).sprites).toEqual([]);
+  });
+
+  it('recognizes earlier MUGEN imports without deleting arbitrary files', () => {
+    const image = 'data/chars/marcus/s20_3.png';
+    const raw = 'name Marcus\ntype player\nanim idle\n frame ' + image + '\n';
+    const { next, entity } = addModel(project, planModel(project, raw, { ...initial(raw), name: 'Marcus' }));
+    next.assetPaths.push(image, 'data/chars/marcus/icon.png');
+    expect(removal(next, entity, {}).sprites).toEqual([image]);
+    entity.revisions[0].label = 'Imported';
+    expect(removal(next, entity, {}).sprites).toEqual([]);
   });
 });

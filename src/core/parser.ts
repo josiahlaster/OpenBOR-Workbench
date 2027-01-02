@@ -393,9 +393,7 @@ export function parseModel(text: string): ParsedModel {
 
     for (const frameLine of frameLines) {
       const commands: HeaderCommand[] = [];
-      const segment = lines.filter(
-        (candidate) => candidate.index >= segmentStart && candidate.index < frameLine.index,
-      );
+      const segment = lines.slice(segmentStart, frameLine.index);
       for (const candidate of segment) {
         if (candidate.inScript || !candidate.command) continue;
         if (candidate.command === '@cmd') continue;

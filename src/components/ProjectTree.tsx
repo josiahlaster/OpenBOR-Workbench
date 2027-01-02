@@ -1,4 +1,5 @@
-import { FileCode2, Folder, Map as MapIcon, type LucideIcon } from 'lucide-react';
+import { IconButton } from './ui';
+import { Trash2, FileCode2, Folder, Map as MapIcon, type LucideIcon } from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
 import { isLevelModel, parseModel } from '../core/parser';
 import type { ProjectEntity } from '../core/types';
@@ -78,10 +79,12 @@ export function ProjectTree({
   entities,
   projectId,
   onOpen,
+  onDelete,
 }: {
   entities: ProjectEntity[];
   projectId: string;
   onOpen: (entity: ProjectEntity) => void;
+  onDelete: (entity: ProjectEntity) => void;
 }) {
   const assets = useProjectAssets(projectId);
 
@@ -114,20 +117,29 @@ export function ProjectTree({
     const url = assets && row.image ? resolveAssetUrl(assets, row.image) : null;
     const name = row.entity.summary.name ?? row.entity.fileName;
     return (
-      <button
-        key={row.entity.id}
-        type="button"
-        className="tree-row"
-        onClick={() => onOpen(row.entity)}
-        title={row.entity.path}
-      >
-        <span className="tree-icon" aria-hidden="true">
-          {row.level ? <MapIcon size={16} /> : <FrameThumb url={url} width={28} height={28} />}
-        </span>
-        <span className="tree-name">{name}</span>
-        <span className="tree-file mono">{row.entity.fileName}</span>
-        <span className="tree-kind">{row.level ? 'level' : typeLabel(row.entity.summary.type)}</span>
-      </button>
+      <div key={row.entity.id} style={{ display: 'flex', alignItems: 'center' }}>
+        <button
+          style={{ flex: 1, minWidth: 0 }}
+          type="button"
+          className="tree-row"
+          onClick={() => onOpen(row.entity)}
+          title={row.entity.path}
+        >
+          <span className="tree-icon" aria-hidden="true">
+            {row.level ? <MapIcon size={16} /> : <FrameThumb url={url} width={28} height={28} />}
+          </span>
+          <span className="tree-name">{name}</span>
+          <span className="tree-file mono">{row.entity.fileName}</span>
+          <span className="tree-kind">{row.level ? 'level' : typeLabel(row.entity.summary.type)}</span>
+        </button>
+        <IconButton
+          icon={Trash2}
+          label={'Delete ' + row.entity.fileName}
+          className="text-danger"
+          size="sm"
+          onClick={() => onDelete(row.entity)}
+        />
+      </div>
     );
   };
 
@@ -139,9 +151,7 @@ export function ProjectTree({
         ) : (
           levelGroups.map(([folder, items]) => (
             <TreeGroup key={folder} label={folder} count={items.length} icon={Folder} defaultOpen={false}>
-              {items
-                .sort((a, b) => a.entity.fileName.localeCompare(b.entity.fileName))
-                .map(renderRow)}
+              {items.sort((a, b) => a.entity.fileName.localeCompare(b.entity.fileName)).map(renderRow)}
             </TreeGroup>
           ))
         )}

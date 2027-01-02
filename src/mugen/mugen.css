@@ -1,0 +1,136 @@
+.mg[aria-busy='true'] {
+  pointer-events: none;
+  opacity: 0.65;
+}
+.mg-row,
+.mg-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mg-row {
+  justify-content: space-between;
+  font-size: 12px;
+}
+.mg-drop,
+.mg-preview,
+.mg-stats div {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  display: grid;
+  gap: 9px;
+  padding: 14px;
+  min-width: 0;
+}
+.mg-drop {
+  border: 1px dashed var(--accent);
+  text-align: center;
+  padding: 32px 12px;
+}
+.mg-drop .mg-row {
+  justify-content: center;
+}
+.mg-split {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 16px;
+  align-items: start;
+}
+.mg-split > div {
+  min-width: 0;
+}
+.mg-list {
+  height: 32vh;
+  overflow: auto;
+  margin-top: 8px;
+}
+.mg-item {
+  padding: 4px;
+  flex-wrap: nowrap;
+  border-radius: 6px;
+}
+.mg-item[data-active='true'] {
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+}
+.mg-item button {
+  background: none;
+  border: 0;
+  color: var(--text-strong);
+  cursor: pointer;
+  text-align: left;
+  min-width: 106px;
+  font: 12px var(--mono);
+}
+.mg-item .input,
+.mg-row input {
+  flex: 1;
+  min-width: 65px;
+}
+.mg-preview svg {
+  width: 100%;
+  max-height: 23vh;
+  image-rendering: pixelated;
+  background: var(--bg-soft);
+  border-radius: 6px;
+  color: var(--muted);
+}
+.mg-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  color: var(--muted);
+}
+.mg-stats strong {
+  font-size: 22px;
+  color: var(--accent);
+}
+.mg-error,
+.mg [role='alert'] {
+  color: #eb7666;
+  overflow-wrap: anywhere;
+  padding: 8px;
+}
+@media (max-width: 720px) {
+  .mg-split {
+    grid-template-columns: 1fr;
+  }
+  .mg-stats {
+    grid-template-columns: 1fr 1fr;
+  }
+  .mg-list {
+    height: 22vh;
+  }
+}
+.mg-form,
+.mg-form label {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  align-content: start;
+}
+.mg-form label {
+  gap: 4px;
+}
+.mg-panel {
+  padding: 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.mg-panel[open] summary {
+  margin-bottom: 10px;
+}
+.mg-panel .mc-fields {
+  align-items: end;
+  margin: 8px 0;
+}
+.mg-form .input,
+.mg-panel .input {
+  width: 100%;
+  min-width: 0;
+}
+.mg-panel label {
+  overflow-wrap: anywhere;
+}

@@ -1,3 +1,4 @@
+import {DeleteModel} from '../components/DeleteModel';
 import {
   AlertCircle,
   Plus,
@@ -14,7 +15,7 @@ import {
   Upload,
   Users,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { ModelCreator } from '../components/ModelCreator';
 import { useImport } from '../components/ImportDialog';
 import { ProjectTree } from '../components/ProjectTree';
@@ -22,7 +23,6 @@ import {
   Badge,
   Button,
   Card,
-  ConfirmDialog,
   EmptyState,
   Field,
   IconButton,
@@ -36,6 +36,7 @@ import { downloadText, entityKind, formatNumber, relativeTime, typeLabel, typeTo
 import { navigate } from '../lib/router';
 import { useApp } from '../state/AppStore';
 
+const MugenImport = lazy(() => import('../mugen/MugenImport'));
 type TypeFilter = 'all' | 'player' | 'enemy' | 'npc' | 'item' | 'other';
 type SortKey = 'name' | 'updated' | 'damage' | 'health' | 'issues';
 
@@ -53,13 +54,13 @@ export function Entities() {
     activeProject,
     drafts,
     validation,
-    deleteEntity,
     duplicateEntity,
     notify,
     renameEntity,
     setActiveProject,
   } = useApp();
   const { openImport } = useImport();
+  const [mugen,setMugen] = useState(false);
   const [creating,setCreating] = useState(false);
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
@@ -180,6 +181,7 @@ export function Entities() {
         actions={
           <>
             <Button variant="primary" icon={Plus} onClick={()=>setCreating(true)}>Create model</Button>
+            <Button icon={Upload} onClick={()=>setMugen(true)}>Import MUGEN character</Button>
             <Button icon={Upload} onClick={() => openImport('into')}>
               Import files
             </Button>
@@ -197,6 +199,7 @@ export function Entities() {
         }
       />
 
+      {mugen && <Suspense fallback={<span>Opening importer…</span>}><MugenImport project={activeProject} close={()=>setMugen(false)} /></Suspense>}
       {creating && <ModelCreator key={activeProject.id} project={activeProject} close={()=>setCreating(false)} />}
       <div className="segmented view-toggle" role="group" aria-label="Entity view" style={{ marginBottom: 14 }}>
         <button type="button" className={view === 'tree' ? 'active' : ''} onClick={() => setView('tree')}>
@@ -260,7 +263,7 @@ export function Entities() {
       ) : null}
 
       {view === 'tree' ? (
-        <ProjectTree entities={activeProject.entities} projectId={activeProject.id} onOpen={openEditor} />
+        <ProjectTree key={activeProject.id + ":" + activeProject.entities.length} entities={activeProject.entities} projectId={activeProject.id} onOpen={openEditor} onDelete={setDeleting} />
       ) : activeProject.entities.length === 0 ? (
         <EmptyState
           icon={Users}
@@ -269,6 +272,7 @@ export function Entities() {
           actions={
             <>
               <Button variant="primary" icon={Plus} onClick={()=>setCreating(true)}>Create model</Button>
+            <Button icon={Upload} onClick={()=>setMugen(true)}>Import MUGEN character</Button>
             <Button icon={Upload} onClick={() => openImport('into')}>Import model files</Button>
               <Button onClick={() => navigate('docs')}>Read supported formats</Button>
             </>
@@ -415,22 +419,7 @@ export function Entities() {
         </Card>
       )}
 
-      <ConfirmDialog
-        open={deleting !== null}
-        onClose={() => setDeleting(null)}
-        onConfirm={() => {
-          if (deleting) void deleteEntity(activeProject.id, deleting.id);
-        }}
-        title={`Delete "${deleting?.summary.name ?? deleting?.fileName ?? ''}"?`}
-        description={
-          <>
-            The entity, its revisions, and any autosaved draft will be removed from this project. This
-            cannot be undone unless you have exported the file. Other files are untouched.
-          </>
-        }
-        confirmLabel="Delete entity"
-        danger
-      />
+      {deleting&&<DeleteModel project={activeProject} entity={deleting} close={()=>setDeleting(null)}/>}
 
       <Modal
         open={renaming !== null}
